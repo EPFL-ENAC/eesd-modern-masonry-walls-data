@@ -51,6 +51,8 @@ FLAGS = {
 }
 CURVE_HEADER = ["drift [%]", "horizontal_force [kN]"]
 N, N_ID, REFERENCE, SPECIMEN = 0, 1, 2, 5  # 0-based indices
+# A curator reviews each specimen by hand: a bigger batch comes as several submissions.
+MAX_SPECIMENS = 8
 _UNIT = re.compile(r"\[[^\]]*\]$")
 
 
@@ -180,6 +182,14 @@ def _check_database(
     if not data_rows:
         issues.append(Issue("no specimen rows after the 4 header rows", file=f))
         return None
+    if len(data_rows) > MAX_SPECIMENS:
+        issues.append(
+            Issue(
+                f"{len(data_rows)} specimens: one submission takes {MAX_SPECIMENS} "
+                "at most, send the others in a new submission",
+                file=f,
+            )
+        )
     specimens: dict[str, list[str]] = {}
     for line, r in data_rows:
         for j in (N, N_ID):

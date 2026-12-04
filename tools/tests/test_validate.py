@@ -92,6 +92,23 @@ def test_rule3_no_data_rows():
     assert "no specimen rows" in _msgs(b)[0]
 
 
+def test_rule3_too_many_specimens():
+    def rows(n: int) -> list[list[str]]:
+        return [[*_example()[:5], f"{NAME}-{i}", *_example()[6:]] for i in range(n)]
+
+    def flags_off(row: list[str]) -> list[str]:
+        for flag in ("F-d data", "Env curve", "Bil curve"):
+            row[COL[flag]] = "No"
+        return row
+
+    def too_many(n: int) -> list[str]:
+        b = {DATABASE_CSV: _csv(HEADER + [flags_off(r) for r in rows(n)])}
+        return [m for m in _msgs(b) if "at most" in m]
+
+    assert too_many(8) == []
+    assert "9 specimens: one submission takes 8 at most" in too_many(9)[0]
+
+
 def test_rule4_n_filled():
     assert "leave N and N_id blank" in _msgs(_with("N_id", "300"))[0]
 
