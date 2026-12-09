@@ -6,7 +6,10 @@ from pathlib import Path
 import pytest
 
 from mmw_data.validate import (
+    ALLOW,
+    ALLOW_PHOTOS,
     DATABASE_CSV,
+    SKIP,
     _Dataset,
     check_submission,
     main,
@@ -35,7 +38,7 @@ COL = {n.strip(): j for j, n in enumerate(HEADER[3])}  # first occurrence
 def _example() -> list[str]:
     row = next(r for r in _rows(DATASET)[4:] if r[1] == "227")
     row = ["", "", *row[2:5], NAME, *row[6:]]
-    # SW0.1 has a crack method, which needs a photo the upload does not take yet.
+    # SW0.1 has a crack method, which needs a crack photo: the kit has none.
     row[_rows(DATASET)[3].index("Crack measurements")] = ""
     return row
 
@@ -233,3 +236,77 @@ def test_crack_method_warns_that_a_photo_is_needed():
     ]
     assert "crack photo" in issues[0].message
     assert check_submission(_with("Crack measurements", "No"), DATASET) == []
+
+
+JPEG = b"\xff\xd8\xff\xe0 a jpeg"
+WEBP = b"RIFF\x00\x00\x00\x00WEBPVP8 "
+
+
+def _lfs_pointer(size: int) -> bytes:
+    oid = "0" * 64
+    return (
+        f"version https://git-lfs.github.com/spec/v1\noid sha256:{oid}\nsize {size}\n"
+    ).encode()
+
+
+def _photos(method: str = "DIC + ACDM v2.0") -> dict[str, bytes]:
+    b = _with("Crack measurements", method)
+    for kind in ("07_fig_setup/fig_setup", "08_fig_failmode/fig_failmode"):
+        b[f"{kind}_{NAME}.jpg"] = JPEG
+    b[f"09_fig_materials/fig_mat_{NAME}.png"] = b"\x89PNG\r\n\x1a\n..."
+    b[f"10_fig_cracks/fig_cracks_{NAME}.JPG"] = JPEG
+    return b
+
+
+def test_photos_are_accepted_and_the_crack_photo_satisfies_the_method():
+    assert check_submission(_photos(), DATASET) == []
+
+
+def test_web_versions_and_lfs_pointers_are_accepted():
+    """In the pull request, each photo is a Git LFS pointer, with its web
+    versions beside it (the checkout of CI does not download LFS objects)."""
+    b = {p: _lfs_pointer(1000) if "fig_" in p else d for p, d in _photos().items()}
+    b[f"07_fig_setup/fig_setup_{NAME}-512.webp"] = WEBP
+    b[f"07_fig_setup/fig_setup_{NAME}-1920.webp"] = _lfs_pointer(900)
+    assert check_submission(b, DATASET) == []
+
+
+@pytest.mark.parametrize(
+    "path, data, message",
+    [
+        (f"07_fig_setup/setup_{NAME}.jpg", JPEG, "name it fig_setup_<specimen>"),
+        ("07_fig_setup/fig_setup_other.jpg", JPEG, "name it fig_setup_<specimen>"),
+        (f"07_fig_setup/fig_setup_{NAME}.gif", JPEG, "name it fig_setup_<specimen>"),
+        (f"07_fig_setup/fig_setup_{NAME}.jpeg", b"text", "not a JPEG image"),
+        (f"07_fig_setup/fig_setup_{NAME}.jpg", _lfs_pointer(21 * 2**20), "20 MB"),
+        (f"07_fig_setup/fig_setup_{NAME}.jpg", JPEG + bytes(21 * 2**20), "20 MB"),
+        (f"07_fig_setup/fig_setup_{NAME}.png", b"\x89PNG\r\n\x1a\n", "one photo"),
+        (f"09_fig_materials/fig_mat_{NAME}-512.webp", WEBP, "without its photo"),
+    ],
+)
+def test_bad_photo(path, data, message):
+    b = _photos()
+    del b[f"09_fig_materials/fig_mat_{NAME}.png"]
+    if "one photo" not in message:
+        del b[f"07_fig_setup/fig_setup_{NAME}.jpg"]
+    b[path] = data
+    msgs = _msgs(b)
+    assert len(msgs) == 1 and message in msgs[0], msgs
+
+
+def test_crack_photo_without_a_method_is_an_error():
+    msgs = _msgs(_photos(method=""))
+    assert len(msgs) == 1 and "names no method" in msgs[0]
+
+
+def test_upload_lists():
+    """Without Git LFS the upload skips the photos. With it, it takes them."""
+    from enacit4r_contrib.bundle import read_upload
+
+    photo = (f"masonry_walls/07_fig_setup/fig_setup_{NAME}.JPG", JPEG)
+    csv_ = (f"masonry_walls/{DATABASE_CSV}", b"x")
+    bundle, issues = read_upload([csv_, photo], allow=ALLOW, skip=SKIP)
+    assert list(bundle) == [DATABASE_CSV]
+    assert [i.severity for i in issues] == ["warning"]
+    bundle, issues = read_upload([csv_, photo], allow=ALLOW_PHOTOS, ignore_case=True)
+    assert len(bundle) == 2 and issues == []

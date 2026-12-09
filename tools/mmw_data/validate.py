@@ -2,7 +2,8 @@
 
 A submission is laid out like the Submit page's starter kit: the database CSV
 (its 4 header rows + one row per new specimen, N and N_id blank), curve CSVs
-named after the specimen name, and a README.txt. Columns are identified by
+named after the specimen name, photos named fig_<kind>_<specimen>.jpg, and a
+README.txt. Columns are identified by
 index, never by name: the Pavia [VI] and EPFL [VII] columns repeat names.
 """
 
@@ -26,13 +27,31 @@ CURVE_FOLDERS = {
     "06_bilinear_curve_EPFL": "bilinear",
 }
 ALLOW: list[str] = [DATABASE_CSV, "README.txt"] + [f"{d}/*.csv" for d in CURVE_FOLDERS]
-# Photo folders of the starter kit: dropped with a warning until photos go to git-lfs.
-SKIP: list[str] = [
-    "07_fig_setup/*",
-    "08_fig_failmode/*",
-    "09_fig_materials/*",
-    "10_fig_cracks/*",
+# Photo folder -> file name stem: 07_fig_setup/fig_setup_<specimen>.jpg.
+PHOTO_FOLDERS = {
+    "07_fig_setup": "fig_setup",
+    "08_fig_failmode": "fig_failmode",
+    "09_fig_materials": "fig_mat",
+    "10_fig_cracks": "fig_cracks",
+}
+PHOTO_TYPES = ("jpg", "jpeg", "png")
+# Web versions beside each photo (frontend/src/lib/photos.ts of the site):
+# fig_setup_<specimen>-512.webp. The site backend makes them, not the contributor.
+WEB_WIDTHS = ("512", "1920")
+MAX_PHOTO_BYTES = 20 * 2**20  # the largest photo of the dataset has 5 MB
+# Without Git LFS, the upload drops the photos with a warning.
+SKIP: list[str] = [f"{d}/*" for d in PHOTO_FOLDERS]
+# With Git LFS, the upload takes the photos. Use them with ignore_case=True:
+# cameras write .JPG.
+ALLOW_PHOTOS: list[str] = ALLOW + [
+    f"{d}/*.{t}" for d in PHOTO_FOLDERS for t in PHOTO_TYPES
 ]
+LFS_POINTER = b"version https://git-lfs.github.com/spec/v1\n"
+_MAGIC = {
+    "jpg": (b"\xff\xd8\xff",),
+    "jpeg": (b"\xff\xd8\xff",),
+    "png": (b"\x89PNG\r\n\x1a\n",),
+}
 
 _PAVIA = ("neg", "pos", "neg_cycle1", "neg_cycle2", "pos_cycle1", "pos_cycle2")
 _EPFL = ("neg", "pos")
@@ -140,6 +159,7 @@ def check_submission(bundle: Bundle, dataset_csv: bytes) -> list[Issue]:
     specimens = _check_database(bundle[DATABASE_CSV], ds, issues)
     if specimens is not None:
         _check_files(bundle, specimens, ds, issues)
+        _check_photos(bundle, specimens, ds, issues)
     for path, data in sorted(bundle.items()):
         if path.startswith("0") and path.endswith(".csv"):
             _check_curve(path, data, issues)
@@ -213,16 +233,6 @@ def _check_database(
             if _filled(v) and v not in ds.known[j]:
                 known = ", ".join(sorted(k for k in ds.known[j] if k))
                 err(f"new value {v} (known: {known})", line, j, v, "warning")
-        v = r[ds.cracks].strip()
-        if _filled(v) and v != "No":
-            err(
-                "the curator needs the crack photo (10_fig_cracks) before this"
-                " specimen can be added: leave it empty if there is no photo",
-                line,
-                ds.cracks,
-                v,
-                "warning",
-            )
         ref, name = r[REFERENCE].strip(), r[SPECIMEN].strip()
         if name in specimens:
             err("specimen name repeated in the submission", line, SPECIMEN, name)
@@ -274,6 +284,96 @@ def _check_files(
         s, flag = expected[p]
         if specimens[s][ds.flags[flag]].strip() != "Yes":
             issues.append(Issue(f'file present but "{flag}" is not Yes', file=p))
+
+
+def photo_name(path: str, specimens) -> tuple[str, str, str | None] | None:
+    """(folder, specimen, web width or None) of a photo path such as
+    07_fig_setup/fig_setup_SW1.jpg or 07_fig_setup/fig_setup_SW1-512.webp,
+    or None when the name does not fit a specimen of `specimens`."""
+    folder, _, name = path.partition("/")
+    stem = PHOTO_FOLDERS.get(folder)
+    if stem is None or not name.startswith(stem + "_") or "." not in name:
+        return None
+    base, ext = name[len(stem) + 1 :].rsplit(".", 1)
+    if ext.lower() in PHOTO_TYPES and base in specimens:
+        return folder, base, None
+    head, _, width = base.rpartition("-")
+    if ext == "webp" and width in WEB_WIDTHS and head in specimens:
+        return folder, head, width
+    return None
+
+
+def photo_size(data: bytes) -> int:
+    """The size of the photo: its own, or the one its Git LFS pointer gives."""
+    if data.startswith(LFS_POINTER):
+        for line in data.decode("ascii", "replace").splitlines():
+            if line.startswith("size ") and line[5:].isdigit():
+                return int(line[5:])
+    return len(data)
+
+
+def _check_photos(
+    bundle: Bundle, specimens: dict[str, list[str]], ds: _Dataset, issues: list[Issue]
+) -> None:
+    """Photo names, types and sizes, and the crack photo of a crack method."""
+    originals: dict[tuple[str, str], str] = {}
+    webs: list[tuple[str, str, str]] = []
+    for p in sorted(bundle):
+        if p.split("/")[0] not in PHOTO_FOLDERS:
+            continue
+        found = photo_name(p, specimens)
+        if found is None:
+            stem = PHOTO_FOLDERS[p.split("/")[0]]
+            issues.append(
+                Issue(
+                    f"name it {stem}_<specimen>.jpg (or .png), with the name of a"
+                    " specimen of the submission",
+                    file=p,
+                )
+            )
+            continue
+        folder, s, width = found
+        data = bundle[p]
+        ext = p.rsplit(".", 1)[1].lower()
+        if photo_size(data) > MAX_PHOTO_BYTES:
+            mb = MAX_PHOTO_BYTES // 2**20
+            issues.append(Issue(f"photo larger than {mb} MB", file=p))
+        if not data.startswith(LFS_POINTER):
+            magic = _MAGIC.get(ext, (b"RIFF",))
+            if not data.startswith(magic):
+                issues.append(Issue(f"not a {ext.upper()} image", file=p))
+        if width is not None:
+            webs.append((folder, s, p))
+        elif (folder, s) in originals:
+            issues.append(Issue("one photo per specimen in each folder", file=p))
+        else:
+            originals[folder, s] = p
+    for folder, s, p in webs:
+        if (folder, s) not in originals:
+            issues.append(Issue("web version without its photo", file=p))
+    for s, r in specimens.items():
+        v = r[ds.cracks].strip()
+        method = _filled(v) and v != "No"
+        photo = originals.get(("10_fig_cracks", s))
+        if method and photo is None:
+            issues.append(
+                Issue(
+                    f"add the crack photo 10_fig_cracks/fig_cracks_{s}.jpg, or leave"
+                    " this column empty",
+                    file=DATABASE_CSV,
+                    column=ds.names[ds.cracks],
+                    value=v,
+                    severity="warning",
+                )
+            )
+        elif photo is not None and not method:
+            issues.append(
+                Issue(
+                    f'crack photo present but "Crack measurements" of {s} names'
+                    " no method",
+                    file=photo,
+                )
+            )
 
 
 def _paths(s: str, flag: str) -> list[str]:

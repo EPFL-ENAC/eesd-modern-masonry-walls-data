@@ -4,7 +4,7 @@ from enacit4r_contrib.ingest import next_number
 from mmw_data.ingest import ingest
 from mmw_data.validate import DATABASE_CSV, N_ID, N, _parse, check_submission
 from mmw_data.withdraw import IngestError, main, withdraw
-from tests.test_ingest import _max_n, _tree, _write
+from tests.test_ingest import _max_n, _tree, _with_photos, _write
 from tests.test_validate import DATASET, NAME, _with
 
 PHOTOS = ("07_fig_setup/fig_setup", "10_fig_cracks/fig_cracks")
@@ -94,3 +94,12 @@ def test_cli(data, capsys):
     assert "withdrew N=227" in capsys.readouterr().out
     assert main(["227", "--data", str(data)]) == 1
     assert "already withdrawn" in capsys.readouterr().out
+
+
+def test_withdraw_removes_ingested_photos(tmp_path, data):
+    sub = _write(tmp_path, cracks="DIC")
+    photos = _with_photos(sub)
+    [(_, n)] = ingest(sub, data)
+    assert len(_files(data, n)) > len(photos)  # curves and photos
+    withdraw([n], data)
+    assert _files(data, n) == []
