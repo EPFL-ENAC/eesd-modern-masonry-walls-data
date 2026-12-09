@@ -9,9 +9,7 @@ dependencies = ["enacit4r-contrib"]
 dev = ["pytest>=8", "ruff>=0.9"]
 
 [tool.uv.sources]
-# Draft pin on the enacit4r-contrib feat/lfs commit, so that the site can take
-# these tools with it (one pin per package). At release: tag 0.7.0.
-enacit4r-contrib = { git = "https://github.com/EPFL-ENAC/enacit4r-contrib", rev = "2bdc0cdfb0f6e9b5abdbab08e4f47663d8033561" }
+enacit4r-contrib = { git = "https://github.com/EPFL-ENAC/enacit4r-contrib", tag = "0.7.0" }
 
 [build-system]
 requires = ["hatchling"]

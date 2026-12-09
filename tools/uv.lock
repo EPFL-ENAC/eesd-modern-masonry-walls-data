@@ -44,8 +44,8 @@ wheels = [
 
 [[package]]
 name = "enacit4r-contrib"
-version = "0.6.1"
-source = { git = "https://github.com/EPFL-ENAC/enacit4r-contrib?rev=2bdc0cdfb0f6e9b5abdbab08e4f47663d8033561#2bdc0cdfb0f6e9b5abdbab08e4f47663d8033561" }
+version = "0.7.0"
+source = { git = "https://github.com/EPFL-ENAC/enacit4r-contrib?tag=0.7.0#a559ae6f49c767869fcda160b111c0d872864b86" }
 dependencies = [
     { name = "fastapi" },
     { name = "pydantic" },
@@ -103,7 +103,7 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "enacit4r-contrib", git = "https://github.com/EPFL-ENAC/enacit4r-contrib?rev=2bdc0cdfb0f6e9b5abdbab08e4f47663d8033561" }]
+requires-dist = [{ name = "enacit4r-contrib", git = "https://github.com/EPFL-ENAC/enacit4r-contrib?tag=0.7.0" }]
 
 [package.metadata.requires-dev]
 dev = [
