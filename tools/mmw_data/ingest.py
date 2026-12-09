@@ -1,9 +1,11 @@
 """Ingest an accepted submission into the dataset, numbering its specimens.
 
 Runs after a curator merges a contribution PR: the submission folder's rows are
-appended to the Database CSV with the next free N, its curve files are copied
-under that number, then the folder is deleted. All checks run before the first
-write, so an error leaves the dataset untouched.
+appended to the Database CSV with the next free N, its curve files and photos
+are copied under that number, then the folder is deleted. A photo is a Git LFS
+pointer file in the checkout: the ingest moves the pointer, and the LFS object
+stays where it is (same oid), so it needs no LFS download or upload. All checks
+run before the first write, so an error leaves the dataset untouched.
 """
 
 import argparse
@@ -17,15 +19,18 @@ from mmw_data.validate import (
     CURVE_FOLDERS,
     DATABASE_CSV,
     N_ID,
+    PHOTO_FOLDERS,
     REFERENCE,
     SPECIMEN,
     SUFFIXES,
+    WEB_WIDTHS,
     N,
     _curve_path,
     _decode,
     _filled,
     _parse,
     check_submission,
+    photo_name,
 )
 
 __all__ = ["IngestError", "ingest", "main"]
@@ -54,14 +59,28 @@ def ingest(submission: Path, data: Path) -> list[tuple[str, int]]:
 
     existing = _parse(db.decode("utf-8-sig"))
     width = len(existing[3])
-    # convert-data.ts needs a 10_fig_cracks photo for this flag, and photos wait.
+    names = {r[SPECIMEN].strip() for r in rows}
+    photos = {p: photo_name(p, names) for p in bundle}
+    photos = {p: found for p, found in photos.items() if found is not None}
+    originals = {(f, s) for f, s, w in photos.values() if w is None}
+    # convert-data.ts of the site needs a 10_fig_cracks photo for this flag.
     cracks = [c.strip() for c in existing[3]].index(CRACKS)
     for r in rows:
         v = r[cracks].strip() if cracks < len(r) else ""
-        if _filled(v) and v != "No":
+        name = r[SPECIMEN].strip()
+        if _filled(v) and v != "No" and ("10_fig_cracks", name) not in originals:
             raise IngestError(
-                f'{r[SPECIMEN].strip()}: "{CRACKS}" is {v} but photos are not'
-                " ingested yet: leave it empty, or add the specimen by hand"
+                f'{name}: "{CRACKS}" is {v} but 10_fig_cracks has no photo:'
+                " add the photo, or leave the column empty"
+            )
+    # The site shows the web versions: each photo needs them.
+    webs = {(f, s, w) for f, s, w in photos.values() if w is not None}
+    for f, s in sorted(originals):
+        missing = [w for w in WEB_WIDTHS if (f, s, w) not in webs]
+        if missing:
+            raise IngestError(
+                f"{s}: the {f} photo has no web version {', '.join(missing)}:"
+                " run optimize-images of the site, or submit it again"
             )
     # Placeholder rows (only N) count too: their N is taken.
     n = next_number(r[j] for r in existing[4:] for j in (N, N_ID) if j < len(r))
@@ -79,6 +98,13 @@ def ingest(submission: Path, data: Path) -> list[tuple[str, int]]:
                 src = _curve_path(d, name, x)
                 if src in bundle:
                     plan.create(data / _curve_path(d, f"{n:04d}", x), bundle[src])
+        for src, (folder, s, web) in photos.items():
+            if s != name:
+                continue
+            stem = f"{PHOTO_FOLDERS[folder]}_{n:04d}"
+            ext = src.rsplit(".", 1)[1].lower()
+            dest = f"{stem}-{web}.webp" if web else f"{stem}.{ext}"
+            plan.create(data / folder / dest, bundle[src])
     plan.append(db_path, new)
     plan.remove(submission)
     try:

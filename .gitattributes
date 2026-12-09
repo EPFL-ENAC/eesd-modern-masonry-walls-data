@@ -7,3 +7,4 @@ data/10_fig_cracks/** filter=lfs diff=lfs merge=lfs -text
 submissions/**/*.jpg filter=lfs diff=lfs merge=lfs -text
 submissions/**/*.jpeg filter=lfs diff=lfs merge=lfs -text
 submissions/**/*.png filter=lfs diff=lfs merge=lfs -text
+submissions/**/*.webp filter=lfs diff=lfs merge=lfs -text
