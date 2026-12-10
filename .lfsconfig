@@ -1,2 +1,3 @@
 [lfs]
 url = "https://enac-it-git-lfs.epfl.ch/api/EPFL-ENAC/eesd-modern-masonry-walls-data"
+	locksverify = false
