@@ -43,6 +43,13 @@ git clone git@github.com:EPFL-ENAC/eesd-modern-masonry-walls-data.git
 - New tests come from the Submit page of the site. Each one opens a pull
   request that adds `submissions/<id>/`. When a curator merges it, the ingest
   gives the next free N to each new test and moves its files into `data/`.
+- A contribution can hold photos, named like the curves:
+  `07_fig_setup/fig_setup_<specimen>.jpg`, `08_fig_failmode/fig_failmode_…`,
+  `09_fig_materials/fig_mat_…` and `10_fig_cracks/fig_cracks_…` (JPEG or
+  PNG, 20 MB at most, one per folder and test). The site uploads each photo
+  and its two WebP web versions to the LFS server, and the pull request holds
+  their pointer files. The ingest moves the pointer files: it needs no LFS
+  download or upload. A test with a crack method needs its crack photo.
 - A correction is a pull request that edits the files in `data/`. A test keeps
   its N forever, and the number of a removed test is not used again.
 - A withdrawal removes tests from the dataset. Each row becomes a placeholder
