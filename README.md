@@ -43,6 +43,16 @@ git clone git@github.com:EPFL-ENAC/eesd-modern-masonry-walls-data.git
 - New tests come from the Submit page of the site. Each one opens a pull
   request that adds `submissions/<id>/`. When a curator merges it, the ingest
   gives the next free N_id to each new test and moves its files into `data/`.
+- A contribution can hold `01_references/ModernMasonryDatabase_EIA_References.csv`,
+  with the header of `data/01_references` and one row per new reference. The
+  contributor leaves Nref blank and gives the citation if they have it. A
+  reference that is already in `data/01_references` is an error. The ingest
+  appends these rows with the next free Nref.
+- The Reference of a test can stay empty. A Reference that is in neither file
+  gives a warning. The ingest then adds a row with its Reference ID,
+  institution and year, and no citation, and prints "new reference: complete
+  its citation". A curator completes that row.
+- A contribution can hold any number of tests.
 - A contribution can hold photos, named like the curves:
   `07_fig_setup/fig_setup_<specimen>.jpg`, `08_fig_failmode/fig_failmode_…`,
   `09_fig_materials/fig_mat_…` and `10_fig_cracks/fig_cracks_…` (JPEG or

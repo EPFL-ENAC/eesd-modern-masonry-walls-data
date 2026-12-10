@@ -2,8 +2,9 @@
 
 A submission is laid out like the Submit page's starter kit: the database CSV
 (its 4 header rows + one row per new specimen, N_id blank), curve CSVs
-named after the specimen name, photos named fig_<kind>_<specimen>.jpg, and a
-README.txt. Columns are identified by
+named after the specimen name, photos named fig_<kind>_<specimen>.jpg, a
+README.txt, and optionally the References CSV with one row per new reference.
+Columns are identified by
 index, never by name: the Pavia [VI] and EPFL [VII] columns repeat names.
 """
 
@@ -27,7 +28,9 @@ CURVE_FOLDERS = {
     "05_bilinear_curve_Pavia": "bilinear",
     "06_bilinear_curve_EPFL": "bilinear",
 }
-ALLOW: list[str] = [DATABASE_CSV, "README.txt"] + [f"{d}/*.csv" for d in CURVE_FOLDERS]
+ALLOW: list[str] = [DATABASE_CSV, REFERENCES_CSV, "README.txt"] + [
+    f"{d}/*.csv" for d in CURVE_FOLDERS
+]
 # Photo folder -> file name stem: 07_fig_setup/fig_setup_<specimen>.jpg.
 PHOTO_FOLDERS = {
     "07_fig_setup": "fig_setup",
@@ -71,8 +74,6 @@ FLAGS = {
 }
 CURVE_HEADER = ["drift [%]", "horizontal_force [kN]"]
 N_ID, REFERENCE, SPECIMEN = 0, 1, 4  # 0-based indices
-# A curator reviews each specimen by hand: a bigger batch comes as several submissions.
-MAX_SPECIMENS = 8
 _UNIT = re.compile(r"\[[^\]]*\]$")
 
 
@@ -91,6 +92,9 @@ def reference_ids(references_csv: bytes) -> set[str]:
     """The "Reference ID" column of the References CSV."""
     rows = csv.DictReader(io.StringIO(references_csv.decode("utf-8-sig")))
     return {r["Reference ID"].strip() for r in rows} - {""}
+
+
+NEW_REFERENCE = "new reference: complete its citation"
 
 
 def _filled(v: str) -> bool:
@@ -115,6 +119,9 @@ class _Dataset:
     def __init__(self, dataset_csv: bytes, references_csv: bytes | None = None):
         rows = _parse(dataset_csv.decode("utf-8-sig"))
         self.header = rows[:4]
+        self.ref_header = (
+            _parse(references_csv.decode("utf-8-sig"))[0] if references_csv else None
+        )
         names = [c.strip() for c in rows[3]]
         self.width = len(names)
         # EPFL [VII] repeats the Pavia [VI] names: tag the second occurrence.
@@ -137,8 +144,11 @@ class _Dataset:
             for j in self.numeric
             if any(v not in ("", "NaN") and not _float(v) for v in col[j])
         }
+        # Reference may stay empty: the curator fills it.
         self.required = [
-            j for j in range(REFERENCE, self.width) if all(_filled(v) for v in col[j])
+            j
+            for j in range(REFERENCE + 1, self.width)
+            if all(_filled(v) for v in col[j])
         ]
         # Crack measurements names a method and needs a 10_fig_cracks photo.
         self.cracks = [n.strip() for n in names].index("Crack measurements")
@@ -170,18 +180,78 @@ def check_submission(
         return [Issue(f"{DATABASE_CSV} is missing", file=DATABASE_CSV)]
     ds = _Dataset(dataset_csv, references_csv)
     issues: list[Issue] = []
-    specimens = _check_database(bundle[DATABASE_CSV], ds, issues)
+    submitted = _check_references(bundle.get(REFERENCES_CSV), ds, issues)
+    specimens = _check_database(bundle[DATABASE_CSV], ds, submitted, issues)
     if specimens is not None:
         _check_files(bundle, specimens, ds, issues)
         _check_photos(bundle, specimens, ds, issues)
     for path, data in sorted(bundle.items()):
-        if path.startswith("0") and path.endswith(".csv"):
+        if path.split("/")[0] in CURVE_FOLDERS and path.endswith(".csv"):
             _check_curve(path, data, issues)
     return issues
 
 
+def submitted_references(data: bytes) -> list[tuple[int, dict[str, str]]]:
+    """(line, row by column name) of each non-empty row of a submission's
+    References CSV."""
+    head, *rows = _parse(data.decode("utf-8-sig"))
+    names = [c.strip() for c in head]
+    return [
+        (i, {n: (r[j].strip() if j < len(r) else "") for j, n in enumerate(names)})
+        for i, r in enumerate(rows, start=2)
+        if any(c.strip() for c in r)
+    ]
+
+
+def _check_references(
+    data: bytes | None, ds: _Dataset, issues: list[Issue]
+) -> set[str]:
+    """The optional References CSV: one row per new reference, Nref blank.
+    Returns its Reference IDs."""
+    f = REFERENCES_CSV
+    if data is None:
+        return set()
+    text = _decode(data)
+    if text is None:
+        issues.append(Issue("not UTF-8: save it as CSV UTF-8", file=f))
+        return set()
+    head = [c.strip() for c in (_parse(text) or [[]])[0]]
+    want = [c.strip() for c in ds.ref_header] if ds.ref_header else None
+    if (want and head != want) or "Reference ID" not in head:
+        issues.append(
+            Issue(
+                "header differs from the database's: "
+                "use the template from the Submit page",
+                file=f,
+                row=1,
+            )
+        )
+        return set()
+    ids: set[str] = set()
+    for line, r in submitted_references(data):
+        ref = r["Reference ID"]
+        if not ref:
+            issues.append(Issue("Reference ID is required", f, line, "Reference ID"))
+        elif ref in ids:
+            issues.append(
+                Issue("Reference ID repeated in the file", f, line, "Reference ID", ref)
+            )
+        elif ref in ds.references:
+            issues.append(
+                Issue(
+                    "already in the database: leave it out",
+                    f,
+                    line,
+                    "Reference ID",
+                    ref,
+                )
+            )
+        ids.add(ref)
+    return ids
+
+
 def _check_database(
-    data: bytes, ds: _Dataset, issues: list[Issue]
+    data: bytes, ds: _Dataset, submitted: set[str], issues: list[Issue]
 ) -> dict[str, list[str]] | None:
     """Rules 2-9. Returns specimen name -> row, or None if the file is unusable."""
     f = DATABASE_CSV
@@ -216,14 +286,6 @@ def _check_database(
     if not data_rows:
         issues.append(Issue("no specimen rows after the 4 header rows", file=f))
         return None
-    if len(data_rows) > MAX_SPECIMENS:
-        issues.append(
-            Issue(
-                f"{len(data_rows)} specimens: one submission takes {MAX_SPECIMENS} "
-                "at most, send the others in a new submission",
-                file=f,
-            )
-        )
     specimens: dict[str, list[str]] = {}
     for line, r in data_rows:
         if r[N_ID].strip():
@@ -253,8 +315,8 @@ def _check_database(
             specimens[name] = r
         if (ref, name) in ds.ids:
             err(f"already in the database as N_id={ds.ids[ref, name]}", line, SPECIMEN)
-        if ref and ref not in ds.references:
-            msg = "new reference: give its full citation in the note"
+        if ref and ref not in ds.references and ref not in submitted:
+            msg = f"{NEW_REFERENCE}, or add its row to {REFERENCES_CSV}"
             err(msg, line, REFERENCE, ref, "warning")
     return specimens
 

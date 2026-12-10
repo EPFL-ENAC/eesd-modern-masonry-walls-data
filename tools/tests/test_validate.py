@@ -99,22 +99,12 @@ def test_rule3_no_data_rows():
     assert "no specimen rows" in _msgs(b)[0]
 
 
-def test_rule3_too_many_specimens():
-    def rows(n: int) -> list[list[str]]:
-        ex = _example()
-        return [[*ex[:SPECIMEN], f"{NAME}-{i}", *ex[SPECIMEN + 1 :]] for i in range(n)]
-
-    def flags_off(row: list[str]) -> list[str]:
-        for flag in ("F-d data", "Env curve", "Bil curve"):
-            row[COL[flag]] = "No"
-        return row
-
-    def too_many(n: int) -> list[str]:
-        b = {DATABASE_CSV: _csv(HEADER + [flags_off(r) for r in rows(n)])}
-        return [m for m in _msgs(b) if "at most" in m]
-
-    assert too_many(8) == []
-    assert "9 specimens: one submission takes 8 at most" in too_many(9)[0]
+def test_rule3_no_limit_on_the_number_of_specimens():
+    ex = _example()
+    for flag in ("F-d data", "Env curve", "Bil curve"):
+        ex[COL[flag]] = "No"
+    rows = [[*ex[:SPECIMEN], f"{NAME}-{i}", *ex[SPECIMEN + 1 :]] for i in range(30)]
+    assert _msgs({DATABASE_CSV: _csv(HEADER + rows)}) == []  # no error
 
 
 def test_rule4_n_id_filled():
@@ -126,7 +116,7 @@ def test_no_n_column():
     assert HEADER[3][N_ID] == "N_id" and "N" not in COL
 
 
-@pytest.mark.parametrize("col", ["Reference", "Specimen name", "Unit type", "H [m]"])
+@pytest.mark.parametrize("col", ["Specimen name", "Unit type", "H [m]"])
 def test_rule5_required(col):
     issues = check_submission(_with(col, ""), DATASET)
     assert any(i.message.startswith("required") and i.column == col for i in issues)
@@ -134,7 +124,12 @@ def test_rule5_required(col):
 
 def test_rule5_required_is_computed():
     req = {_Dataset(DATASET).names[j] for j in _Dataset(DATASET).required}
-    assert {"Reference", "Specimen name", "Unit type"} <= req
+    assert {"Specimen name", "Unit type"} <= req
+    assert "Reference" not in req  # the curator may fill it
+
+
+def test_rule5_reference_may_be_empty():
+    assert check_submission(_with("Reference", ""), DATASET, REFERENCES) == []
 
 
 def test_rule6_comma_decimal():
@@ -187,15 +182,75 @@ def test_rule8_already_in_dataset():
 
 def test_rule9_new_reference_warns():
     w = _msgs(_with("Reference", "Doe et al. (2027)"), "warning")
-    assert w == ["new reference: give its full citation in the note"]
+    assert w == [NEW_REF_WARNING]
+
+
+NEW_REF_WARNING = (
+    "new reference: complete its citation, or add its row to " + REFERENCES_CSV
+)
 
 
 def test_rule9_reference_of_01_references_is_known():
     """Inzunza Araya et al. (2027c) is in 01_references, with no specimen yet."""
     b = _with("Reference", "Inzunza Araya et al. (2027c)")
-    warn = "new reference: give its full citation in the note"
-    assert [i.message for i in check_submission(b, DATASET)] == [warn]
+    assert [i.message for i in check_submission(b, DATASET)] == [NEW_REF_WARNING]
     assert check_submission(b, DATASET, REFERENCES) == []
+
+
+REF_HEADER = _rows(REFERENCES)[0]
+
+
+def _refs(*rows: list[str]) -> bytes:
+    return _csv([REF_HEADER, *rows])
+
+
+def _ref(ref: str, nref: str = "") -> list[str]:
+    row = [""] * len(REF_HEADER)
+    row[REF_HEADER.index("Nref")] = nref
+    row[REF_HEADER.index("Reference ID")] = ref
+    row[REF_HEADER.index("Reference")] = "Doe J. (2027). A wall test."
+    return row
+
+
+def _ref_issues(*rows: list[str], header: bytes | None = None) -> list[tuple]:
+    b = _with("Reference", "Doe et al. (2027)")
+    b[REFERENCES_CSV] = header or _refs(*rows)
+    issues = check_submission(b, DATASET, REFERENCES)
+    return [(i.severity, i.file, i.row, i.message) for i in issues]
+
+
+def test_references_file_is_optional_and_may_be_empty():
+    assert check_submission(_kit(), DATASET, REFERENCES) == []
+    b = _kit()
+    b[REFERENCES_CSV] = _refs()
+    assert check_submission(b, DATASET, REFERENCES) == []
+
+
+def test_submitted_reference_is_known_and_nref_may_be_blank():
+    assert _ref_issues(_ref("Doe et al. (2027)")) == []
+    assert _ref_issues(_ref("Doe et al. (2027)", nref="99")) == []
+
+
+def test_references_header_must_match():
+    bad = _csv([["Nref", "Reference ID", "Citation"], ["", "Doe et al. (2027)", "x"]])
+    [(sev, file, row, msg), warn] = _ref_issues(header=bad)
+    assert (sev, file, row) == ("error", REFERENCES_CSV, 1)
+    assert "header differs" in msg
+    assert warn[-1] == NEW_REF_WARNING  # the file is unusable: the Reference is new
+
+
+def test_reference_id_required_unique_and_new():
+    got = _ref_issues(
+        _ref("Doe et al. (2027)"),
+        _ref(""),
+        _ref("Doe et al. (2027)"),
+        _ref("Inzunza Araya et al. (2027c)"),
+    )
+    assert got == [
+        ("error", REFERENCES_CSV, 3, "Reference ID is required"),
+        ("error", REFERENCES_CSV, 4, "Reference ID repeated in the file"),
+        ("error", REFERENCES_CSV, 5, "already in the database: leave it out"),
+    ]
 
 
 def test_rule10_flag_without_file():

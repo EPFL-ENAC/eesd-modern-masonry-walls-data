@@ -2,7 +2,10 @@
 
 Runs after a curator merges a contribution PR: the submission folder's rows are
 appended to the Database CSV with the next free N_id, its curve files and photos
-are copied under that number, then the folder is deleted. A photo is a Git LFS
+are copied under that number, then the folder is deleted. The rows of the
+submission's References CSV are appended to 01_references with the next free
+Nref; a Reference of the Database rows that is in neither gets a row with no
+citation, for the curator to complete. A photo is a Git LFS
 pointer file in the checkout: the ingest moves the pointer, and the LFS object
 stays where it is (same oid), so it needs no LFS download or upload. All checks
 run before the first write, so an error leaves the dataset untouched.
@@ -18,6 +21,7 @@ from mmw_data.validate import (
     CURVE_FOLDERS,
     DATABASE_CSV,
     N_ID,
+    NEW_REFERENCE,
     PHOTO_FOLDERS,
     REFERENCE,
     REFERENCES_CSV,
@@ -31,6 +35,7 @@ from mmw_data.validate import (
     check_submission,
     photo_name,
     reference_ids,
+    submitted_references,
 )
 
 __all__ = ["IngestError", "ingest", "main"]
@@ -38,8 +43,11 @@ __all__ = ["IngestError", "ingest", "main"]
 CRACKS = "Crack measurements"
 
 
-def ingest(submission: Path, data: Path) -> list[tuple[str, int]]:
-    """Append the submission to `data/` and delete it; returns [(name, N_id)]."""
+def ingest(
+    submission: Path, data: Path, notes: list[str] | None = None
+) -> list[tuple[str, int]]:
+    """Append the submission to `data/` and delete it; returns [(name, N_id)].
+    Appends to `notes` one line per reference whose citation is missing."""
     bundle = read_folder(submission)
     db_path = data / DATABASE_CSV
     db = db_path.read_bytes()
@@ -49,15 +57,10 @@ def ingest(submission: Path, data: Path) -> list[tuple[str, int]]:
     if errors:
         raise IngestError(f"{submission} does not pass the checks", errors)
 
-    known_refs = reference_ids(refs)
     text = _decode(bundle[DATABASE_CSV]) or ""
     rows = [r for r in _parse(text)[4:] if any(c.strip() for c in r)]
-    for r in rows:
-        ref = r[REFERENCE].strip()
-        if ref not in known_refs:
-            raise IngestError(f"add reference {ref} to 01_references first")
-
     existing = _parse(db.decode("utf-8-sig"))
+    new_refs, stubs = _new_references(refs, bundle.get(REFERENCES_CSV), rows, existing)
     width = len(existing[3])
     names = {r[SPECIMEN].strip() for r in rows}
     photos = {p: photo_name(p, names) for p in bundle}
@@ -106,6 +109,8 @@ def ingest(submission: Path, data: Path) -> list[tuple[str, int]]:
             dest = f"{stem}-{web}.webp" if web else f"{stem}.{ext}"
             plan.create(data / folder / dest, bundle[src])
     plan.append(db_path, new)
+    if new_refs:
+        plan.append(data / REFERENCES_CSV, new_refs)
     plan.remove(submission)
     try:
         plan.check()
@@ -116,17 +121,66 @@ def ingest(submission: Path, data: Path) -> list[tuple[str, int]]:
             )
         ) from None
     plan.apply()
+    if notes is not None:
+        notes += [f"{NEW_REFERENCE}: {ref}" for ref in stubs]
     return done
+
+
+def _new_references(
+    refs: bytes,
+    submitted: bytes | None,
+    rows: list[list[str]],
+    database: list[list[str]],
+) -> tuple[list[list[str]], list[str]]:
+    """The rows to append to the References CSV, each with the next Nref, and
+    the Reference IDs among them that have no citation yet."""
+    existing = _parse(refs.decode("utf-8-sig"))
+    head = [c.strip() for c in existing[0]]
+    known = reference_ids(refs)
+    institutions = {
+        r[head.index("Institution ID")].strip(): r[head.index("Institution")]
+        for r in existing[1:]
+        if len(r) == len(head)
+    }
+    out = [r for _, r in submitted_references(submitted)] if submitted else []
+    added = {r["Reference ID"] for r in out}
+    names = [c.strip() for c in database[3]]
+    inst, year = names.index("Institution"), names.index("Year")
+    stubs: list[str] = []
+    for r in rows:
+        ref = r[REFERENCE].strip()
+        if ref and ref not in known and ref not in added:
+            i = r[inst].strip() if inst < len(r) else ""
+            y = r[year].strip() if year < len(r) else ""
+            out.append(
+                {
+                    "Reference ID": ref,
+                    "Institution ID": i,
+                    "Institution": institutions.get(i, ""),
+                    "Year": y,
+                }
+            )
+            added.add(ref)
+            stubs.append(ref)
+    n = next_number(r[0] for r in existing[1:] if r)
+    rows_out = [
+        [str(n + k) if c == "Nref" else r.get(c, "") for c in head]
+        for k, r in enumerate(out)
+    ]
+    return rows_out, stubs
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(add_help=False)
     ap.add_argument("--data", type=Path, default=Path(__file__).parents[2] / "data")
     a, rest = ap.parse_known_args(argv)
-    return run(
-        lambda s: [f"ingested {name} as N_id={n}" for name, n in ingest(s, a.data)],
-        rest,
-    )
+
+    def lines(s: Path) -> list[str]:
+        notes: list[str] = []
+        done = ingest(s, a.data, notes)
+        return [f"ingested {name} as N_id={n}" for name, n in done] + notes
+
+    return run(lines, rest)
 
 
 if __name__ == "__main__":
