@@ -44,8 +44,8 @@ wheels = [
 
 [[package]]
 name = "enacit4r-contrib"
-version = "0.8.0"
-source = { git = "https://github.com/EPFL-ENAC/enacit4r-contrib?tag=0.8.0#8baaa26c112fd6e98fbe13a48bc1f7e63d7e2ac8" }
+version = "0.8.1"
+source = { git = "https://github.com/EPFL-ENAC/enacit4r-contrib?tag=0.8.1#afd87c19d8c638555e3b9268d69ac468253e8e6e" }
 dependencies = [
     { name = "fastapi" },
     { name = "pydantic" },
@@ -90,7 +90,7 @@ wheels = [
 
 [[package]]
 name = "mmw-data"
-version = "0.4.0"
+version = "0.4.1"
 source = { editable = "." }
 dependencies = [
     { name = "enacit4r-contrib" },
@@ -103,7 +103,7 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "enacit4r-contrib", git = "https://github.com/EPFL-ENAC/enacit4r-contrib?tag=0.8.0" }]
+requires-dist = [{ name = "enacit4r-contrib", git = "https://github.com/EPFL-ENAC/enacit4r-contrib?tag=0.8.1" }]
 
 [package.metadata.requires-dev]
 dev = [
