@@ -64,13 +64,13 @@ def test_ingest_kit(tmp_path, data):
     assert new.startswith(old)
     added = new[len(old) :]
     assert added.count(b"\n") == 1 and added.endswith(b"\n")
-    assert added.startswith(f"{n},{n},".encode())
+    assert added.startswith(f"{n},{_example()[REFERENCE]},".encode())
     assert (data / f"02_fd_curve/fd_curve_{n:04d}.csv").exists()
     assert (data / f"03_envelope_Pavia/envelope_{n:04d}_pos.csv").exists()
     assert not [p for p in data.rglob(f"*{NAME}*")]
     assert not sub.exists()
     again = check_submission(_kit(), new)
-    assert any(i.message == f"already in the database as N={n}" for i in again)
+    assert any(i.message == f"already in the database as N_id={n}" for i in again)
 
 
 def test_two_submissions_do_not_conflict(tmp_path, data):
@@ -116,7 +116,7 @@ def test_failing_check_writes_nothing(tmp_path, data):
 
 def test_cli_exit_codes(tmp_path, data, capsys):
     assert main([str(_write(tmp_path)), "--data", str(data)]) == 0
-    assert f"ingested {NAME} as N=" in capsys.readouterr().out
+    assert f"ingested {NAME} as N_id=" in capsys.readouterr().out
     assert main([str(_write(tmp_path)), "--data", str(data)]) == 1
     assert "already in the database" in capsys.readouterr().out
 

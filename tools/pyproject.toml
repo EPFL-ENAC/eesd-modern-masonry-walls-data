@@ -1,6 +1,6 @@
 [project]
 name = "mmw-data"
-version = "0.3.0"
+version = "0.4.0"
 description = "Check, ingest and withdraw tools for the Modern Masonry Database data"
 requires-python = ">=3.12"
 dependencies = ["enacit4r-contrib"]

@@ -1,7 +1,7 @@
 """Ingest an accepted submission into the dataset, numbering its specimens.
 
 Runs after a curator merges a contribution PR: the submission folder's rows are
-appended to the Database CSV with the next free N, its curve files and photos
+appended to the Database CSV with the next free N_id, its curve files and photos
 are copied under that number, then the folder is deleted. A photo is a Git LFS
 pointer file in the checkout: the ingest moves the pointer, and the LFS object
 stays where it is (same oid), so it needs no LFS download or upload. All checks
@@ -9,7 +9,6 @@ run before the first write, so an error leaves the dataset untouched.
 """
 
 import argparse
-import csv
 import sys
 from pathlib import Path
 
@@ -21,35 +20,36 @@ from mmw_data.validate import (
     N_ID,
     PHOTO_FOLDERS,
     REFERENCE,
+    REFERENCES_CSV,
     SPECIMEN,
     SUFFIXES,
     WEB_WIDTHS,
-    N,
     _curve_path,
     _decode,
     _filled,
     _parse,
     check_submission,
     photo_name,
+    reference_ids,
 )
 
 __all__ = ["IngestError", "ingest", "main"]
 
 CRACKS = "Crack measurements"
-REFERENCES_CSV = "01_references/ModernMasonryDatabase_EIA_References.csv"
 
 
 def ingest(submission: Path, data: Path) -> list[tuple[str, int]]:
-    """Append the submission to `data/` and delete it; returns [(name, N)]."""
+    """Append the submission to `data/` and delete it; returns [(name, N_id)]."""
     bundle = read_folder(submission)
     db_path = data / DATABASE_CSV
     db = db_path.read_bytes()
-    errors = [i for i in check_submission(bundle, db) if i.severity == "error"]
+    refs = (data / REFERENCES_CSV).read_bytes()
+    issues = check_submission(bundle, db, refs)
+    errors = [i for i in issues if i.severity == "error"]
     if errors:
         raise IngestError(f"{submission} does not pass the checks", errors)
 
-    with (data / REFERENCES_CSV).open(encoding="utf-8-sig", newline="") as f:
-        known_refs = {r["Reference ID"].strip() for r in csv.DictReader(f)}
+    known_refs = reference_ids(refs)
     text = _decode(bundle[DATABASE_CSV]) or ""
     rows = [r for r in _parse(text)[4:] if any(c.strip() for c in r)]
     for r in rows:
@@ -82,15 +82,15 @@ def ingest(submission: Path, data: Path) -> list[tuple[str, int]]:
                 f"{s}: the {f} photo has no web version {', '.join(missing)}:"
                 " run optimize-images of the site, or submit it again"
             )
-    # Placeholder rows (only N) count too: their N is taken.
-    n = next_number(r[j] for r in existing[4:] for j in (N, N_ID) if j < len(r))
+    # Placeholder rows (only N_id) count too: their N_id is taken.
+    n = next_number(r[N_ID] for r in existing[4:] if r)
     plan = Plan()
     done: list[tuple[str, int]] = []
     new: list[list[str]] = []
     for n, r in enumerate(rows, start=n):
         name = r[SPECIMEN].strip()
         r = (r + [""] * width)[:width]
-        r[N] = r[N_ID] = str(n)
+        r[N_ID] = str(n)
         new.append(r)
         done.append((name, n))
         for d in CURVE_FOLDERS:
@@ -124,7 +124,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--data", type=Path, default=Path(__file__).parents[2] / "data")
     a, rest = ap.parse_known_args(argv)
     return run(
-        lambda s: [f"ingested {name} as N={n}" for name, n in ingest(s, a.data)], rest
+        lambda s: [f"ingested {name} as N_id={n}" for name, n in ingest(s, a.data)],
+        rest,
     )
 
 

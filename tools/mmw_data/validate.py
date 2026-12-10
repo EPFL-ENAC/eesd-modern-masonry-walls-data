@@ -1,7 +1,7 @@
 """Submission validator: checks a staging folder before it becomes a PR.
 
 A submission is laid out like the Submit page's starter kit: the database CSV
-(its 4 header rows + one row per new specimen, N and N_id blank), curve CSVs
+(its 4 header rows + one row per new specimen, N_id blank), curve CSVs
 named after the specimen name, photos named fig_<kind>_<specimen>.jpg, and a
 README.txt. Columns are identified by
 index, never by name: the Pavia [VI] and EPFL [VII] columns repeat names.
@@ -19,6 +19,7 @@ from enacit4r_contrib import Bundle, Issue
 from enacit4r_contrib.ingest import format_issue, read_folder
 
 DATABASE_CSV = "ModernMasonryDatabase_EIA_Database.csv"
+REFERENCES_CSV = "01_references/ModernMasonryDatabase_EIA_References.csv"
 CURVE_FOLDERS = {
     "02_fd_curve": "fd_curve",
     "03_envelope_Pavia": "envelope",
@@ -69,7 +70,7 @@ FLAGS = {
     "Bil curve": ("05_bilinear_curve_Pavia", "06_bilinear_curve_EPFL"),
 }
 CURVE_HEADER = ["drift [%]", "horizontal_force [kN]"]
-N, N_ID, REFERENCE, SPECIMEN = 0, 1, 2, 5  # 0-based indices
+N_ID, REFERENCE, SPECIMEN = 0, 1, 4  # 0-based indices
 # A curator reviews each specimen by hand: a bigger batch comes as several submissions.
 MAX_SPECIMENS = 8
 _UNIT = re.compile(r"\[[^\]]*\]$")
@@ -84,6 +85,12 @@ def _decode(data: bytes) -> str | None:
         return data.decode("utf-8-sig")
     except UnicodeDecodeError:
         return None
+
+
+def reference_ids(references_csv: bytes) -> set[str]:
+    """The "Reference ID" column of the References CSV."""
+    rows = csv.DictReader(io.StringIO(references_csv.decode("utf-8-sig")))
+    return {r["Reference ID"].strip() for r in rows} - {""}
 
 
 def _filled(v: str) -> bool:
@@ -105,7 +112,7 @@ def _curve_path(folder: str, specimen: str, suffix: str) -> str:
 
 
 class _Dataset:
-    def __init__(self, dataset_csv: bytes):
+    def __init__(self, dataset_csv: bytes, references_csv: bytes | None = None):
         rows = _parse(dataset_csv.decode("utf-8-sig"))
         self.header = rows[:4]
         names = [c.strip() for c in rows[3]]
@@ -114,11 +121,11 @@ class _Dataset:
         self.names = [
             n + " [VII]" if n in names[:i] else n for i, n in enumerate(names)
         ]
-        # Placeholder rows (only N/N_id) are not specimens, as in convert-data.ts.
+        # Placeholder rows (only N_id) are not specimens, as in convert-data.ts.
         self.rows = [
             r + [""] * (self.width - len(r))
             for r in rows[4:]
-            if any(c.strip() for c in r[2:])
+            if any(c.strip() for c in r[REFERENCE:])
         ]
         col = [[r[j].strip() for r in self.rows] for j in range(self.width)]
         self.numeric = [j for j, n in enumerate(names) if _UNIT.search(n)]
@@ -131,30 +138,37 @@ class _Dataset:
             if any(v not in ("", "NaN") and not _float(v) for v in col[j])
         }
         self.required = [
-            j for j in range(2, self.width) if all(_filled(v) for v in col[j])
+            j for j in range(REFERENCE, self.width) if all(_filled(v) for v in col[j])
         ]
         # Crack measurements names a method and needs a 10_fig_cracks photo.
         self.cracks = [n.strip() for n in names].index("Crack measurements")
         self.categorical = [
             j
-            for j in range(6, self.width)
+            for j in range(SPECIMEN + 1, self.width)
             if j not in self.numeric
             and j != self.cracks
             and len({v for v in col[j] if v}) <= 15
             and any(col[j])
         ]
         self.ids = {
-            (r[REFERENCE].strip(), r[SPECIMEN].strip()): r[N].strip() for r in self.rows
+            (r[REFERENCE].strip(), r[SPECIMEN].strip()): r[N_ID].strip()
+            for r in self.rows
         }
+        # A reference of 01_references is known even before its first specimen.
         self.references = set(col[REFERENCE])
+        if references_csv is not None:
+            self.references |= reference_ids(references_csv)
         self.flags = {f: names.index(f) for f in FLAGS}
 
 
-def check_submission(bundle: Bundle, dataset_csv: bytes) -> list[Issue]:
-    """Every problem in a submission folder; an empty list means it is clean."""
+def check_submission(
+    bundle: Bundle, dataset_csv: bytes, references_csv: bytes | None = None
+) -> list[Issue]:
+    """Every problem in a submission folder; an empty list means it is clean.
+    `references_csv` (01_references) adds its references to the known ones."""
     if DATABASE_CSV not in bundle:
         return [Issue(f"{DATABASE_CSV} is missing", file=DATABASE_CSV)]
-    ds = _Dataset(dataset_csv)
+    ds = _Dataset(dataset_csv, references_csv)
     issues: list[Issue] = []
     specimens = _check_database(bundle[DATABASE_CSV], ds, issues)
     if specimens is not None:
@@ -212,9 +226,8 @@ def _check_database(
         )
     specimens: dict[str, list[str]] = {}
     for line, r in data_rows:
-        for j in (N, N_ID):
-            if r[j].strip():
-                err("leave N and N_id blank: the curator assigns them", line, j, r[j])
+        if r[N_ID].strip():
+            err("leave N_id blank: the curator assigns it", line, N_ID, r[N_ID])
         for j in ds.required:
             if not _filled(r[j]):
                 err("required: every specimen in the database fills it", line, j)
@@ -239,7 +252,7 @@ def _check_database(
         elif name:
             specimens[name] = r
         if (ref, name) in ds.ids:
-            err(f"already in the database as N={ds.ids[ref, name]}", line, SPECIMEN)
+            err(f"already in the database as N_id={ds.ids[ref, name]}", line, SPECIMEN)
         if ref and ref not in ds.references:
             msg = "new reference: give its full citation in the note"
             err(msg, line, REFERENCE, ref, "warning")
@@ -405,20 +418,28 @@ def _check_curve(path: str, data: bytes, issues: list[Issue]) -> None:
 
 def make_validator(
     load_dataset: Callable[[], Awaitable[bytes]],
+    load_references: Callable[[], Awaitable[bytes]] | None = None,
 ) -> Callable[[Bundle], Awaitable[list[Issue]]]:
     async def validate(bundle: Bundle) -> list[Issue]:
-        return check_submission(bundle, await load_dataset())
+        refs = await load_references() if load_references else None
+        return check_submission(bundle, await load_dataset(), refs)
 
     return validate
 
 
 def main(argv: list[str] | None = None) -> int:
-    default = Path(__file__).parents[2] / "data" / DATABASE_CSV
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("folder", type=Path)
-    ap.add_argument("--dataset", type=Path, default=default)
+    ap.add_argument("--data", type=Path, default=Path(__file__).parents[2] / "data")
+    ap.add_argument("--dataset", type=Path, help=f"default: <data>/{DATABASE_CSV}")
     a = ap.parse_args(argv)
-    issues = check_submission(read_folder(a.folder), a.dataset.read_bytes())
+    dataset = a.dataset or a.data / DATABASE_CSV
+    refs = a.data / REFERENCES_CSV
+    issues = check_submission(
+        read_folder(a.folder),
+        dataset.read_bytes(),
+        refs.read_bytes() if refs.exists() else None,
+    )
     for i in issues:
         print(format_issue(i))
     return 1 if any(i.severity == "error" for i in issues) else 0

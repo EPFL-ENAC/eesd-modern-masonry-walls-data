@@ -13,10 +13,10 @@ touch the real data
 
 | Path | Content |
 | --- | --- |
-| `data/ModernMasonryDatabase_EIA_Database.csv` | One row per test. The 4 header rows give the column number, the category, the number in the category and the name. |
+| `data/ModernMasonryDatabase_EIA_Database.csv` | One row per test, numbered by its N_id. The 4 header rows give the column number, the category, the number in the category and the name. |
 | `data/ModernMasonryDatabase_EIA_Fields.csv` | The definition and the unit of each column. |
 | `data/01_references/` | The references, as CSV and BibTeX. |
-| `data/02_fd_curve/` … `data/06_bilinear_curve_EPFL/` | The curves of each test, named after its number N. |
+| `data/02_fd_curve/` … `data/06_bilinear_curve_EPFL/` | The curves of each test, named after its number N_id. |
 | `data/07_fig_setup/` … `data/10_fig_cracks/` | The photos, as git-lfs objects. |
 | `submissions/` | Contributions that wait for their ingest. |
 
@@ -42,7 +42,7 @@ git clone git@github.com:EPFL-ENAC/eesd-modern-masonry-walls-data.git
 
 - New tests come from the Submit page of the site. Each one opens a pull
   request that adds `submissions/<id>/`. When a curator merges it, the ingest
-  gives the next free N to each new test and moves its files into `data/`.
+  gives the next free N_id to each new test and moves its files into `data/`.
 - A contribution can hold photos, named like the curves:
   `07_fig_setup/fig_setup_<specimen>.jpg`, `08_fig_failmode/fig_failmode_…`,
   `09_fig_materials/fig_mat_…` and `10_fig_cracks/fig_cracks_…` (JPEG or
@@ -51,9 +51,9 @@ git clone git@github.com:EPFL-ENAC/eesd-modern-masonry-walls-data.git
   their pointer files. The ingest moves the pointer files: it needs no LFS
   download or upload. A test with a crack method needs its crack photo.
 - A correction is a pull request that edits the files in `data/`. A test keeps
-  its N forever, and the number of a removed test is not used again.
+  its N_id forever, and the number of a removed test is not used again.
 - A withdrawal removes tests from the dataset. Each row becomes a placeholder
-  that holds only its N, and the curves and photos of the test are deleted.
+  that holds only its N_id, and the curves and photos of the test are deleted.
   The withdrawn numbers stay retired: the ingest never gives them again.
 
 ## Tools
@@ -67,7 +67,7 @@ The tools are a Python package in `tools/` (`mmw_data`). You need
 | `make test` | Runs the tests. |
 | `make lint` | Checks the style of the code with ruff. |
 | `make check SUBMISSION=submissions/<id>` | Checks a submission. It shows each problem. It fails if there is an error. |
-| `make ingest SUBMISSION=submissions/<id>` | Gives the next free N to each test of the submission, moves its files into `data/` and deletes the submission. |
+| `make ingest SUBMISSION=submissions/<id>` | Gives the next free N_id to each test of the submission, moves its files into `data/` and deletes the submission. |
 | `make withdraw N="238 239"` | Withdraws the tests 238 and 239. |
 
 An ingest or a withdrawal checks all the changes first. If one change fails,
