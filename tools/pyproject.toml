@@ -9,7 +9,7 @@ dependencies = ["enacit4r-contrib"]
 dev = ["pytest>=8", "ruff>=0.9"]
 
 [tool.uv.sources]
-enacit4r-contrib = { git = "https://github.com/EPFL-ENAC/enacit4r-contrib", tag = "0.7.0" }
+enacit4r-contrib = { git = "https://github.com/EPFL-ENAC/enacit4r-contrib", rev = "9536163d581b6e7ec6028016c9dcfcf881498ddc" }
 
 [build-system]
 requires = ["hatchling"]

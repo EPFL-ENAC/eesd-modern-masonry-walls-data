@@ -1,6 +1,8 @@
 import asyncio
 import csv
 import io
+from collections import Counter
+from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
@@ -377,6 +379,47 @@ def test_bad_photo(path, data, message):
     b[path] = data
     msgs = _msgs(b)
     assert len(msgs) == 1 and message in msgs[0], msgs
+
+
+class _Reads(Mapping):
+    """Counts the reads of each file. items() and values() read every file."""
+
+    def __init__(self, files):
+        self.files, self.reads = files, Counter()
+
+    def __getitem__(self, path):
+        self.reads[path] += 1
+        return self.files[path]
+
+    def __contains__(self, path):
+        return path in self.files
+
+    def __iter__(self):
+        return iter(self.files)
+
+    def __len__(self):
+        return len(self.files)
+
+    def items(self):
+        raise AssertionError("items() reads every file at once")
+
+    values = items
+
+
+@pytest.mark.parametrize("on_disk", [False, True])
+def test_each_file_is_read_once_at_most(tmp_path, on_disk):
+    """Never all the photos at once: the check reads a file when it needs it."""
+    from enacit4r_contrib.bundle import read_upload
+
+    files = _photos()
+    if on_disk:
+        items = list(files.items())
+        allow = {"allow": ALLOW_PHOTOS, "ignore_case": True}
+        files, _ = read_upload(items, **allow, dir=tmp_path)
+    b = _Reads(files)
+    assert check_submission(b, DATASET) == []
+    assert sum("fig_" in p for p in b.reads) == 4
+    assert max(b.reads.values()) == 1 and "README.txt" not in b.reads
 
 
 def test_crack_photo_without_a_method_is_an_error():

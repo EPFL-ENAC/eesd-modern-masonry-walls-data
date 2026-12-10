@@ -185,9 +185,10 @@ def check_submission(
     if specimens is not None:
         _check_files(bundle, specimens, ds, issues)
         _check_photos(bundle, specimens, ds, issues)
-    for path, data in sorted(bundle.items()):
+    # Paths, not items(): a FileBundle reads a file on each access.
+    for path in sorted(bundle):
         if path.split("/")[0] in CURVE_FOLDERS and path.endswith(".csv"):
-            _check_curve(path, data, issues)
+            _check_curve(path, bundle[path], issues)
     return issues
 
 
