@@ -62,8 +62,9 @@ def test_withdraw_two(data):
     _check(data, [226, 227])
 
 
-@pytest.mark.parametrize("numbers", [[999], [227, 999], [247]])
+@pytest.mark.parametrize("numbers", [[999], [227, 999], [226]])
 def test_unknown_or_placeholder_writes_nothing(data, numbers):
+    withdraw([226], data)  # 226 becomes a placeholder
     _add_photos(data, 227)
     before = _tree(data)
     with pytest.raises(IngestError):

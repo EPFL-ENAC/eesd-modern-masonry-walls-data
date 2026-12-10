@@ -6,18 +6,18 @@ MODIFICATIONS ON THE PREVIOUS VERSION
 2 new columns were added in "Category V". "Vdriftcr+" and "Vdriftcr-" are described in the "Fields" csv.
 Envelope curves and bilinear curves were corrected in some cases (csv files in folders "03_envelope_Pavia", "04_envelope_EPFL", "05_bilinear_curve_Pavia", "06_bilinear_curve_EPFL"). Those respective values in "Category VI" and "Category VII" were updated in the database
 Values of "Category V" were updated for the specimens 118-123 and 227-236.
-1 new test (N_id 237) was included to the database. The 9 other new tests of the delivery (N_id 238 to 246) are not in this copy: they come through the contribution form. With the new test, also F-d curves and figures were included in the respective folders (from folder "02_" to "10_").
+The 10 new tests of the delivery (N_id 237 to 246) are not in this copy: they come through the contribution form, with their F-d curves and figures.
 References and Fig_references were updated.
 
 GENERAL DESCRIPTION
-Database of 237 shear and compression tests on modern masonry walls reported in the literature.
+Database of 236 shear and compression tests on modern masonry walls reported in the literature.
 The information contained in this database is primarily (188 tests) taken from:
 Morandi et al., 2018:  P. Morandi, L. Albanesi, F. Graziotti, T. Li Piani, A. Penna, G. Magenes, Development of a dataset on the in-plane experimental response of URM piers with bricks and blocks, Construction and Building Materials 190 (2018) 593–611. doi:10.1016/j.conbuildmat.2018.09.070
 Morandi& Albanesi, 2026: P. Morandi, L. Albanesi, Experiment-based definition of limit states and derivation of in-plane drift capacity of brick and block urm walls for seismic design and assessment, Bulletin of Earthquake Engineering 24 (3) (2026) 1635–1683. doi:10.1007/s10518-025-02313-8 and further complemented.
 Retrieved from https://drive.google.com/open?id=14hnlBUtTTzvtagF9VysYCtxTkq0W-A-u
 This dataset has been updated by the authors (01/10/2026) by including 37 new tests (reaching a total number of 226 tests) but it is still not published.
-11 additional tests were included from an experimental campaign conducted in EPFL.
-The database contains mainly unreinforced masonry specimens of rectangular cross section. However, 1 specimen includes bed joint reinforcement (BJR). 
+10 additional tests were included from an experimental campaign conducted in EPFL.
+The database contains unreinforced masonry specimens of rectangular cross section. 
 
 DATABASE CONTENT
 The database is contained in "ModernMasonryDatabase_EIA.xlsx" (Database tab) and "ModernMasonryDatabase_EIA_Database.csv".
