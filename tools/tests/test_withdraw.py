@@ -2,7 +2,7 @@ import pytest
 from enacit4r_contrib.ingest import next_number
 
 from mmw_data.ingest import ingest
-from mmw_data.validate import DATABASE_CSV, N_ID, N, _parse, check_submission
+from mmw_data.validate import DATABASE_CSV, N_ID, _parse, check_submission
 from mmw_data.withdraw import IngestError, main, withdraw
 from tests.test_ingest import _max_n, _tree, _with_photos, _write
 from tests.test_validate import DATASET, NAME, _with
@@ -62,8 +62,9 @@ def test_withdraw_two(data):
     _check(data, [226, 227])
 
 
-@pytest.mark.parametrize("numbers", [[999], [227, 999], [237]])
+@pytest.mark.parametrize("numbers", [[999], [227, 999], [226]])
 def test_unknown_or_placeholder_writes_nothing(data, numbers):
+    withdraw([226], data)  # 226 becomes a placeholder
     _add_photos(data, 227)
     before = _tree(data)
     with pytest.raises(IngestError):
@@ -74,15 +75,15 @@ def test_unknown_or_placeholder_writes_nothing(data, numbers):
 def test_placeholder_is_ignored_and_retired(tmp_path, data):
     withdraw([227], data)
     db = (data / DATABASE_CSV).read_bytes()
-    row = next(r for r in _parse(db.decode("utf-8-sig"))[4:] if r[N] == "227")
-    assert row[N_ID] == "" and not any(row[1:])
+    row = next(r for r in _parse(db.decode("utf-8-sig"))[4:] if r[N_ID] == "227")
+    assert not any(row[1:])
     # SW0.1 is gone: a new submission of it is no longer a duplicate.
     sw01 = _with("Specimen name", "SW0.1")
-    assert any("as N=227" in i.message for i in check_submission(sw01, DATASET))
+    assert any("as N_id=227" in i.message for i in check_submission(sw01, DATASET))
     again = check_submission(sw01, db)
     assert not any("already in the database" in i.message for i in again)
     rows = _parse(db.decode("utf-8-sig"))[4:]
-    assert next_number(r[j] for r in rows for j in (N, N_ID) if j < len(r)) > 227
+    assert next_number(r[N_ID] for r in rows if r) > 227
     n = _max_n(data) + 1
     assert ingest(_write(tmp_path), data) == [(NAME, n)]
     withdraw([n], data)
@@ -91,7 +92,7 @@ def test_placeholder_is_ignored_and_retired(tmp_path, data):
 
 def test_cli(data, capsys):
     assert main(["227", "--data", str(data)]) == 0
-    assert "withdrew N=227" in capsys.readouterr().out
+    assert "withdrew N_id=227" in capsys.readouterr().out
     assert main(["227", "--data", str(data)]) == 1
     assert "already withdrawn" in capsys.readouterr().out
 

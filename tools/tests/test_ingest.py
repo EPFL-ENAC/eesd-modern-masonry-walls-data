@@ -10,10 +10,20 @@ from mmw_data.ingest import IngestError, ingest, main
 from mmw_data.validate import (
     DATABASE_CSV,
     REFERENCE,
+    REFERENCES_CSV,
     SPECIMEN,
     check_submission,
 )
-from tests.test_validate import DATASET, NAME, _example, _kit, _lfs_pointer, _rows
+from tests.test_validate import (
+    DATASET,
+    NAME,
+    _example,
+    _kit,
+    _lfs_pointer,
+    _ref,
+    _refs,
+    _rows,
+)
 
 
 def _max_n(data: Path) -> int:
@@ -64,13 +74,13 @@ def test_ingest_kit(tmp_path, data):
     assert new.startswith(old)
     added = new[len(old) :]
     assert added.count(b"\n") == 1 and added.endswith(b"\n")
-    assert added.startswith(f"{n},{n},".encode())
+    assert added.startswith(f"{n},{_example()[REFERENCE]},".encode())
     assert (data / f"02_fd_curve/fd_curve_{n:04d}.csv").exists()
     assert (data / f"03_envelope_Pavia/envelope_{n:04d}_pos.csv").exists()
     assert not [p for p in data.rglob(f"*{NAME}*")]
     assert not sub.exists()
     again = check_submission(_kit(), new)
-    assert any(i.message == f"already in the database as N={n}" for i in again)
+    assert any(i.message == f"already in the database as N_id={n}" for i in again)
 
 
 def test_two_submissions_do_not_conflict(tmp_path, data):
@@ -79,13 +89,61 @@ def test_two_submissions_do_not_conflict(tmp_path, data):
     assert ingest(_write(tmp_path, NAME + "2"), data) == [(NAME + "2", n + 2)]
 
 
-def test_unknown_reference_writes_nothing(tmp_path, data):
+def _ref_rows(data: Path) -> list[list[str]]:
+    return _rows((data / REFERENCES_CSV).read_bytes())[1:]
+
+
+def test_unknown_reference_gets_a_row_without_citation(tmp_path, data):
+    """Nobody et al. (2099) is neither in 01_references nor in the submission."""
+    before = _ref_rows(data)
+    notes: list[str] = []
+    ingest(_write(tmp_path, ref="Nobody et al. (2099)"), data, notes)
+    after = _ref_rows(data)
+    assert after[: len(before)] == before
+    nref = str(int(before[-1][0]) + 1)
+    lab = "Federal School of Technology in Lausanne"
+    assert after[len(before) :] == [
+        [nref, "Nobody et al. (2099)", "EPFL", lab, "2026", "", "", "", ""]
+    ]
+    assert notes == ["new reference: complete its citation: Nobody et al. (2099)"]
+
+
+def test_submitted_references_are_appended_with_the_next_nref(tmp_path, data):
+    before = _ref_rows(data)
+    sub = _write(tmp_path, ref="Doe et al. (2027)")
+    extra = _ref("Roe et al. (2028)", nref="7")  # Nref is the ingest's
+    (sub / REFERENCES_CSV).parent.mkdir()
+    (sub / REFERENCES_CSV).write_bytes(_refs(_ref("Doe et al. (2027)"), extra))
+    notes: list[str] = []
+    ingest(sub, data, notes)
+    added = _ref_rows(data)[len(before) :]
+    n = int(before[-1][0])
+    assert [(r[0], r[1], r[5]) for r in added] == [
+        (str(n + 1), "Doe et al. (2027)", "Doe J. (2027). A wall test."),
+        (str(n + 2), "Roe et al. (2028)", "Doe J. (2027). A wall test."),
+    ]
+    assert notes == []
+    assert not sub.exists()
+
+
+def test_empty_reference_adds_no_reference(tmp_path, data):
+    before = (data / REFERENCES_CSV).read_bytes()
+    notes: list[str] = []
+    assert ingest(_write(tmp_path, ref=" "), data, notes)
+    assert (data / REFERENCES_CSV).read_bytes() == before and notes == []
+
+
+def test_reference_already_in_the_database_writes_nothing(tmp_path, data):
+    sub = _write(tmp_path)
+    (sub / REFERENCES_CSV).parent.mkdir()
+    (sub / REFERENCES_CSV).write_bytes(_refs(_ref("Inzunza Araya et al. (2027c)")))
     before = _tree(data)
-    sub = _write(tmp_path, ref="Nobody et al. (2099)")
-    with pytest.raises(IngestError, match="add reference Nobody et al. \\(2099\\)"):
+    with pytest.raises(IngestError) as e:
         ingest(sub, data)
-    assert _tree(data) == before
-    assert sub.exists()
+    assert [i.message for i in e.value.issues] == [
+        "already in the database: leave it out"
+    ]
+    assert _tree(data) == before and sub.exists()
 
 
 def test_crack_photo_flag_writes_nothing(tmp_path, data):
@@ -116,7 +174,11 @@ def test_failing_check_writes_nothing(tmp_path, data):
 
 def test_cli_exit_codes(tmp_path, data, capsys):
     assert main([str(_write(tmp_path)), "--data", str(data)]) == 0
-    assert f"ingested {NAME} as N=" in capsys.readouterr().out
+    assert f"ingested {NAME} as N_id=" in capsys.readouterr().out
+    sub = _write(tmp_path, NAME + "2", ref="Nobody et al. (2099)")
+    assert main([str(sub), "--data", str(data)]) == 0
+    out = capsys.readouterr().out
+    assert "new reference: complete its citation: Nobody et al. (2099)" in out
     assert main([str(_write(tmp_path)), "--data", str(data)]) == 1
     assert "already in the database" in capsys.readouterr().out
 
