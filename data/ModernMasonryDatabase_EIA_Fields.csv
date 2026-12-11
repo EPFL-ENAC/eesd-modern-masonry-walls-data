@@ -30,8 +30,8 @@
 #29,,,#13,"fm,c",[MPa],Mean compressive strength of masonry.,2
 #30,,,#14,"fm,t",[MPa],Mean diagonal tensile strength of masonry.,2
 #31,,,#15,Emo,[MPa],Elastic modulus of mortar.,0
-#32,,,#16,Gm,[MPa],Shear modulus of masonry.,0
-#33,,,#17,Em,[MPa],Elastic modulus of masonry.,0
+#32,,,#16,Em,[MPa],Elastic modulus of masonry.,0
+#33,,,#17,Gm,[MPa],Shear modulus of masonry.,0
 #34,,,#18,fv0,[MPa],Initial shear strength of masonry.,2
 #35,,,#19,μ,[-],Friction coefficient of masonry.,2
 #36,Test setup [IV],It contains the global conditions of the shear-compression test.,#1,Boundary conditions,[-],"Test boundary conditions reported in the test campaign: DF (Double fixed), C (Cantilever), O (Other).",
@@ -43,33 +43,33 @@
 #42,,,#3,Env curve,[-],"Availability of envelope curve as data files. If either F-d data or F-d figure is ""Yes"", then the envelope can be obtained.",
 #43,,,#4,Bil curve,[-],"Availability of bilinear idealisation curve as data files. If either F-d data or F-d figure is ""Yes"", then the bilinear idealisation can be obtained.",
 #44,,,#5,Failure mode,[-],"S (Shear), F (Flexure), H- (Hybrid followed by two main mechanisms), G (gaping), SL (Sliding), D (uncertain).",
-#45,,,#6,δcr,[%],Drift at onset of cracking (drift at first crack reported in the test).,2
+#45,,,#6,δcr,[%],Drift at onset of cracking (drift at first crack reported in the test).,3
 #46,,,#7,Vδcr+,[kN],Shear force on the envelope curve at the onset of cracking in the positive direction.,0
 #47,,,#8,Vδcr-,[kN],Shear force on the envelope curve at the onset of cracking in the negative direction.,0
-#48,,,#9, δVmax+,[%],Drift at maximum shear force in the positive direction.,2
-#49,,,#10, δVmax-,[%],Drift at maximum shear force in the negative direction.,2
+#48,,,#9, δVmax+,[%],Drift at maximum shear force in the positive direction.,3
+#49,,,#10, δVmax-,[%],Drift at maximum shear force in the negative direction.,3
 #50,,,#11,Vmax+,[kN],Maximum shear force in the positive direction.,0
 #51,,,#12,Vmax-,[kN],Maximum shear force in the negative direction.,0
-#52,,,#13, δmax+,[%],Maximum drift recorded under controlled conditions (before collapse) in the positive direction.,2
-#53,,,#14, δmax-,[%],Maximum drift recorded under controlled conditions (before collapse) in the negative direction.,2
+#52,,,#13, δmax+,[%],Maximum drift recorded under controlled conditions (before collapse) in the positive direction.,3
+#53,,,#14, δmax-,[%],Maximum drift recorded under controlled conditions (before collapse) in the negative direction.,3
 #54,,,#15,Vδmax+,[kN],Shear force at maximum drift recorded under controlled conditions (before collapse) in the positive direction.,0
 #55,,,#16,Vδmax-,[kN],Shear force at maximum drift recorded under controlled conditions (before collapse) in the negative direction.,0
 #56,Bilinear idealisation Pavia [VI],"It contains the variables to characterise the bilinear idealisation following Pavia approach. Depending on the number of cycles of the loading protocol, envelopes for each cycle are determined in the positive and negative direction.",#1, Vbil+,[kN],"Equivalent shear force of the bilinear curve's plateau in the positive direction. This corresponds to the mean value of each shear force of the cyclic bilinear curve's plateau in the positive direction. The shear force of the cyclic bilinear curve's plateau in the positive direction (horizontal branch), determined by ensuring that the areas below the positive cyclic envelope curve and below the equivalent bilinear curve are equal.",0
 #57,,,#2, Vbil-,[kN],"Equivalent shear force of the bilinear curve's plateau in the negative direction. This corresponds to the mean value of each shear force of the cyclic bilinear curve's plateau in the negative direction. The shear force of the cyclic bilinear curve's plateau in the negative direction (horizontal branch), determined by ensuring that the areas below the negative cyclic envelope curve and below the equivalent bilinear curve are equal.",0
-#58,,,#3,δe+,[%],Equivalent yielding drift in th positive direction. This corresponds to the mean value of each cyclic yielding drift in the positive direction. The cyclic yielding drift in the positive direction is determined by intersecting the two branches of the positive cyclic envelope.,2
-#59,,,#4,δe-,[%],Equivalent yielding drift in th negative direction. This corresponds to the mean value of each cyclic yielding drift in the negative direction. The cyclic yielding drift in the negative direction is determined by intersecting the two branches of the negative cyclic envelope.,2
-#60,,,#5,δu+,[%],Equivalent ultimate drift in the positive direction. This corresponds to the minimum value of each cyclic ultimate drift in the positive direction. The cyclic ultimate drift in the positive direction is the drift obtained  at 20% drop of positive maximum shear force in the positive cyclic envelope.,2
-#61,,,#6,δu-,[%],Equivalent ultimate drift in the negative direction. This corresponds to the minimum value of each cyclic ultimate drift in the negative direction. The cyclic ultimate drift in the negative direction is the drift obtained  at 20% drop of negative maximum shear force in the negative cyclic envelope.,2
+#58,,,#3,δe+,[%],Equivalent yielding drift in th positive direction. This corresponds to the mean value of each cyclic yielding drift in the positive direction. The cyclic yielding drift in the positive direction is determined by intersecting the two branches of the positive cyclic envelope.,3
+#59,,,#4,δe-,[%],Equivalent yielding drift in th negative direction. This corresponds to the mean value of each cyclic yielding drift in the negative direction. The cyclic yielding drift in the negative direction is determined by intersecting the two branches of the negative cyclic envelope.,3
+#60,,,#5,δu+,[%],Equivalent ultimate drift in the positive direction. This corresponds to the minimum value of each cyclic ultimate drift in the positive direction. The cyclic ultimate drift in the positive direction is the drift obtained  at 20% drop of positive maximum shear force in the positive cyclic envelope.,3
+#61,,,#6,δu-,[%],Equivalent ultimate drift in the negative direction. This corresponds to the minimum value of each cyclic ultimate drift in the negative direction. The cyclic ultimate drift in the negative direction is the drift obtained  at 20% drop of negative maximum shear force in the negative cyclic envelope.,3
 #62,,,#7,keff+,[kN/mm],Equivalent effective stiffness in the positive direction. This corresponds to the ratio between the equivalent shear force of the bilinear curve's plateau and the equivalent yield drift in the positive direction.,1
 #63,,,#8,keff-,[kN/mm],Equivalent effective stiffness in the negative direction. This corresponds to the ratio between the equivalent shear force of the bilinear curve's plateau and the equivalent yield drift in the negative direction.,1
 #64,,,#9,μu+,[-],Ductility (equivalent ultimate drift-to-equivalent yielding drift ratio) in the positive direction.,2
 #65,,,#10,μu-,[-],Ductility (equivalent ultimate drift-to-equivalent yielding drift ratio) in the negative direction.,2
 #66,Bilinear idealisation EPFL [VII],It contains the variables to characterise the bilinear idealisation following Pavia approach. A single envelope is determined in the positive and negative direction considering the full F-d curve.,#1, Vbil+,[kN],"Shear force of the bilinear curve's plateau in the positive direction (horizontal branch), determined by ensuring that the areas below the positive envelope curve and below the equivalent bilinear curve are equal.",0
 #67,,,#2, Vbil-,[kN],"Shear force of the bilinear curve's plateau in the negative direction (horizontal branch), determined by ensuring that the areas below the negative envelope curve and below the equivalent bilinear curve are equal.",0
-#68,,,#3,δe+,[%],"Yielding drift in the positive direction, determined by intersecting the two branches of the positive envelope.",2
-#69,,,#4,δe-,[%],"Yielding drift in the negative direction, determined by intersecting the two branches of the negative envelope.",2
-#70,,,#5,δu+,[%],"Ultimate drift in the positive direction, equivalent to the drift where the positive envelope undergoes 20% drop of positive maximum shear force.",2
-#71,,,#6,δu-,[%],"Ultimate drift in the nagetive direction, equivalent to the drift where the negative envelope undergoes 20% drop of negative maximum shear force.",2
+#68,,,#3,δe+,[%],"Yielding drift in the positive direction, determined by intersecting the two branches of the positive envelope.",3
+#69,,,#4,δe-,[%],"Yielding drift in the negative direction, determined by intersecting the two branches of the negative envelope.",3
+#70,,,#5,δu+,[%],"Ultimate drift in the positive direction, equivalent to the drift where the positive envelope undergoes 20% drop of positive maximum shear force.",3
+#71,,,#6,δu-,[%],"Ultimate drift in the nagetive direction, equivalent to the drift where the negative envelope undergoes 20% drop of negative maximum shear force.",3
 #72,,,#7,keff+,[kN/mm],Effective stiffness in the positive direction (secant to positive envelope at 70% of the positive maximum shear force). This slope determine the inclined branch of the positive envelope.,1
 #73,,,#8,keff-,[kN/mm],Effective stiffness in the negative direction (secant to negative envelope at 70% of the negative maximum shear force). This slope determine the inclined branch of the negative envelope.,1
 #74,,,#9,μu+,[-],Ductility (ultimate drift-to-yielding drift ratio) in the positive direction.,2
