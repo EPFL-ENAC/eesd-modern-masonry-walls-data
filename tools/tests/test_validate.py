@@ -193,10 +193,11 @@ NEW_REF_WARNING = (
 
 
 def test_rule9_reference_of_01_references_is_known():
-    """Inzunza Araya et al. (2027c) is in 01_references, with no specimen yet."""
-    b = _with("Reference", "Inzunza Araya et al. (2027c)")
+    """A reference with a row in 01_references and no specimen yet is known."""
+    b = _with("Reference", "Doe et al. (2027)")
+    refs = REFERENCES.rstrip(b"\r\n") + b"\r\n99,Doe et al. (2027),EPFL,,2027,,,,\r\n"
     assert [i.message for i in check_submission(b, DATASET)] == [NEW_REF_WARNING]
-    assert check_submission(b, DATASET, REFERENCES) == []
+    assert check_submission(b, DATASET, refs) == []
 
 
 REF_HEADER = _rows(REFERENCES)[0]
