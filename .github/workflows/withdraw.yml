@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       numbers:
-        description: Numbers N to withdraw, separated by spaces (for example "238 239")
+        description: Numbers N_id to withdraw, separated by spaces (for example "238 239")
         required: true
       reason:
         description: Why the data leaves (goes into the commit body)

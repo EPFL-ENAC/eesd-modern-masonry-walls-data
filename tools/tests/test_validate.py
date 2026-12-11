@@ -1,6 +1,8 @@
 import asyncio
 import csv
 import io
+from collections import Counter
+from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
@@ -9,7 +11,10 @@ from mmw_data.validate import (
     ALLOW,
     ALLOW_PHOTOS,
     DATABASE_CSV,
+    N_ID,
+    REFERENCES_CSV,
     SKIP,
+    SPECIMEN,
     _Dataset,
     check_submission,
     main,
@@ -18,6 +23,7 @@ from mmw_data.validate import (
 
 DATA = Path(__file__).parents[2] / "data"
 DATASET = (DATA / DATABASE_CSV).read_bytes()
+REFERENCES = (DATA / REFERENCES_CSV).read_bytes()
 NAME = "SW0.1-new"
 
 
@@ -36,8 +42,8 @@ COL = {n.strip(): j for j, n in enumerate(HEADER[3])}  # first occurrence
 
 
 def _example() -> list[str]:
-    row = next(r for r in _rows(DATASET)[4:] if r[1] == "227")
-    row = ["", "", *row[2:5], NAME, *row[6:]]
+    row = next(r for r in _rows(DATASET)[4:] if r[N_ID] == "227")
+    row = ["", *row[1:SPECIMEN], NAME, *row[SPECIMEN + 1 :]]
     # SW0.1 has a crack method, which needs a crack photo: the kit has none.
     row[_rows(DATASET)[3].index("Crack measurements")] = ""
     return row
@@ -80,7 +86,7 @@ def test_non_utf8():
 
 def test_rule2_header_mismatch_stops():
     head = [list(r) for r in HEADER]
-    head[3][8] = "H [cm]"
+    head[3][COL["H [m]"]] = "H [cm]"
     b = _kit()
     b[DATABASE_CSV] = _csv(head + [_example()])
     issues = [i for i in check_submission(b, DATASET) if i.file == DATABASE_CSV]
@@ -91,32 +97,28 @@ def test_rule2_header_mismatch_stops():
 
 def test_rule3_no_data_rows():
     b = _kit()
-    b[DATABASE_CSV] = _csv(HEADER + [[""] * 72])
+    b[DATABASE_CSV] = _csv(HEADER + [[""] * len(HEADER[3])])
     assert "no specimen rows" in _msgs(b)[0]
 
 
-def test_rule3_too_many_specimens():
-    def rows(n: int) -> list[list[str]]:
-        return [[*_example()[:5], f"{NAME}-{i}", *_example()[6:]] for i in range(n)]
-
-    def flags_off(row: list[str]) -> list[str]:
-        for flag in ("F-d data", "Env curve", "Bil curve"):
-            row[COL[flag]] = "No"
-        return row
-
-    def too_many(n: int) -> list[str]:
-        b = {DATABASE_CSV: _csv(HEADER + [flags_off(r) for r in rows(n)])}
-        return [m for m in _msgs(b) if "at most" in m]
-
-    assert too_many(8) == []
-    assert "9 specimens: one submission takes 8 at most" in too_many(9)[0]
+def test_rule3_no_limit_on_the_number_of_specimens():
+    ex = _example()
+    for flag in ("F-d data", "Env curve", "Bil curve"):
+        ex[COL[flag]] = "No"
+    rows = [[*ex[:SPECIMEN], f"{NAME}-{i}", *ex[SPECIMEN + 1 :]] for i in range(30)]
+    assert _msgs({DATABASE_CSV: _csv(HEADER + rows)}) == []  # no error
 
 
-def test_rule4_n_filled():
-    assert "leave N and N_id blank" in _msgs(_with("N_id", "300"))[0]
+def test_rule4_n_id_filled():
+    assert "leave N_id blank" in _msgs(_with("N_id", "300"))[0]
 
 
-@pytest.mark.parametrize("col", ["Reference", "Specimen name", "Unit type", "H [m]"])
+def test_no_n_column():
+    """N_id is the number: the N column of the old layout is gone."""
+    assert HEADER[3][N_ID] == "N_id" and "N" not in COL
+
+
+@pytest.mark.parametrize("col", ["Specimen name", "Unit type", "H [m]"])
 def test_rule5_required(col):
     issues = check_submission(_with(col, ""), DATASET)
     assert any(i.message.startswith("required") and i.column == col for i in issues)
@@ -124,7 +126,12 @@ def test_rule5_required(col):
 
 def test_rule5_required_is_computed():
     req = {_Dataset(DATASET).names[j] for j in _Dataset(DATASET).required}
-    assert {"Reference", "Specimen name", "Unit type"} <= req
+    assert {"Specimen name", "Unit type"} <= req
+    assert "Reference" not in req  # the curator may fill it
+
+
+def test_rule5_reference_may_be_empty():
+    assert check_submission(_with("Reference", ""), DATASET, REFERENCES) == []
 
 
 def test_rule6_comma_decimal():
@@ -144,7 +151,7 @@ def test_rule6_new_text_in_a_textual_column_warns():
 
 def test_rule6_dataset_rows_pass():
     ds = _Dataset(DATASET)
-    rows = [r for r in _rows(DATASET)[4:] if any(c.strip() for c in r[2:])]
+    rows = [r for r in _rows(DATASET)[4:] if any(c.strip() for c in r[N_ID + 1 :])]
     b = {DATABASE_CSV: _csv(HEADER + rows)}
     numeric = {ds.names[j] for j in ds.numeric}
     bad = [i for i in check_submission(b, DATASET) if i.column in numeric]
@@ -171,12 +178,82 @@ def test_rule8_duplicate_in_submission():
 
 
 def test_rule8_already_in_dataset():
-    assert "already in the database as N=227" in _msgs(_with("Specimen name", "SW0.1"))
+    msgs = _msgs(_with("Specimen name", "SW0.1"))
+    assert "already in the database as N_id=227" in msgs
 
 
 def test_rule9_new_reference_warns():
     w = _msgs(_with("Reference", "Doe et al. (2027)"), "warning")
-    assert w == ["new reference: give its full citation in the note"]
+    assert w == [NEW_REF_WARNING]
+
+
+NEW_REF_WARNING = (
+    "new reference: complete its citation, or add its row to " + REFERENCES_CSV
+)
+
+
+def test_rule9_reference_of_01_references_is_known():
+    """A reference with a row in 01_references and no specimen yet is known."""
+    b = _with("Reference", "Doe et al. (2027)")
+    refs = REFERENCES.rstrip(b"\r\n") + b"\r\n99,Doe et al. (2027),EPFL,,2027,,,,\r\n"
+    assert [i.message for i in check_submission(b, DATASET)] == [NEW_REF_WARNING]
+    assert check_submission(b, DATASET, refs) == []
+
+
+REF_HEADER = _rows(REFERENCES)[0]
+
+
+def _refs(*rows: list[str]) -> bytes:
+    return _csv([REF_HEADER, *rows])
+
+
+def _ref(ref: str, nref: str = "") -> list[str]:
+    row = [""] * len(REF_HEADER)
+    row[REF_HEADER.index("Nref")] = nref
+    row[REF_HEADER.index("Reference ID")] = ref
+    row[REF_HEADER.index("Reference")] = "Doe J. (2027). A wall test."
+    return row
+
+
+def _ref_issues(*rows: list[str], header: bytes | None = None) -> list[tuple]:
+    b = _with("Reference", "Doe et al. (2027)")
+    b[REFERENCES_CSV] = header or _refs(*rows)
+    issues = check_submission(b, DATASET, REFERENCES)
+    return [(i.severity, i.file, i.row, i.message) for i in issues]
+
+
+def test_references_file_is_optional_and_may_be_empty():
+    assert check_submission(_kit(), DATASET, REFERENCES) == []
+    b = _kit()
+    b[REFERENCES_CSV] = _refs()
+    assert check_submission(b, DATASET, REFERENCES) == []
+
+
+def test_submitted_reference_is_known_and_nref_may_be_blank():
+    assert _ref_issues(_ref("Doe et al. (2027)")) == []
+    assert _ref_issues(_ref("Doe et al. (2027)", nref="99")) == []
+
+
+def test_references_header_must_match():
+    bad = _csv([["Nref", "Reference ID", "Citation"], ["", "Doe et al. (2027)", "x"]])
+    [(sev, file, row, msg), warn] = _ref_issues(header=bad)
+    assert (sev, file, row) == ("error", REFERENCES_CSV, 1)
+    assert "header differs" in msg
+    assert warn[-1] == NEW_REF_WARNING  # the file is unusable: the Reference is new
+
+
+def test_reference_id_required_unique_and_new():
+    got = _ref_issues(
+        _ref("Doe et al. (2027)"),
+        _ref(""),
+        _ref("Doe et al. (2027)"),
+        _ref("Inzunza Araya et al. (2027c)"),
+    )
+    assert got == [
+        ("error", REFERENCES_CSV, 3, "Reference ID is required"),
+        ("error", REFERENCES_CSV, 4, "Reference ID repeated in the file"),
+        ("error", REFERENCES_CSV, 5, "already in the database: leave it out"),
+    ]
 
 
 def test_rule10_flag_without_file():
@@ -216,7 +293,12 @@ def test_make_validator():
     async def load() -> bytes:
         return DATASET
 
+    async def refs() -> bytes:
+        return REFERENCES
+
     assert asyncio.run(make_validator(load)(_kit())) == []
+    b = _with("Reference", "Inzunza Araya et al. (2027c)")
+    assert asyncio.run(make_validator(load, refs)(b)) == []
 
 
 def test_cli_exit_codes(tmp_path, capsys):
@@ -224,6 +306,12 @@ def test_cli_exit_codes(tmp_path, capsys):
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / rel).write_bytes(data)
     assert main([str(tmp_path)]) == 0
+    # The CLI reads 01_references of the data folder: (2027c) is known.
+    row = _example()
+    row[COL["Reference"]] = "Inzunza Araya et al. (2027c)"
+    (tmp_path / DATABASE_CSV).write_bytes(_csv(HEADER + [row]))
+    assert main([str(tmp_path)]) == 0
+    assert capsys.readouterr().out == ""
     (tmp_path / f"02_fd_curve/fd_curve_{NAME}.csv").unlink()
     assert main([str(tmp_path), "--dataset", str(DATA / DATABASE_CSV)]) == 1
     assert '"F-d data" is Yes' in capsys.readouterr().out
@@ -292,6 +380,47 @@ def test_bad_photo(path, data, message):
     b[path] = data
     msgs = _msgs(b)
     assert len(msgs) == 1 and message in msgs[0], msgs
+
+
+class _Reads(Mapping):
+    """Counts the reads of each file. items() and values() read every file."""
+
+    def __init__(self, files):
+        self.files, self.reads = files, Counter()
+
+    def __getitem__(self, path):
+        self.reads[path] += 1
+        return self.files[path]
+
+    def __contains__(self, path):
+        return path in self.files
+
+    def __iter__(self):
+        return iter(self.files)
+
+    def __len__(self):
+        return len(self.files)
+
+    def items(self):
+        raise AssertionError("items() reads every file at once")
+
+    values = items
+
+
+@pytest.mark.parametrize("on_disk", [False, True])
+def test_each_file_is_read_once_at_most(tmp_path, on_disk):
+    """Never all the photos at once: the check reads a file when it needs it."""
+    from enacit4r_contrib.bundle import read_upload
+
+    files = _photos()
+    if on_disk:
+        items = list(files.items())
+        allow = {"allow": ALLOW_PHOTOS, "ignore_case": True}
+        files, _ = read_upload(items, **allow, dir=tmp_path)
+    b = _Reads(files)
+    assert check_submission(b, DATASET) == []
+    assert sum("fig_" in p for p in b.reads) == 4
+    assert max(b.reads.values()) == 1 and "README.txt" not in b.reads
 
 
 def test_crack_photo_without_a_method_is_an_error():
